@@ -1,0 +1,68 @@
+context:
+  name: cli-proxy-api
+  version: "8.1.11"
+  repo: router-for-me/CLIProxyAPI
+  # 对应的 Pixi 定义的平台
+  platform: ${{ env.get("TARGET_PLATFORM", default="linux-64") }}
+  # 官方 release 产物按 GOOS_GOARCH 命名：linux_amd64 / darwin_aarch64
+  asset: ${{ "linux_amd64" if platform == "linux-64" else "darwin_aarch64" }}
+  # 两个平台的 tarball 由 checksums.txt 里各自的 sha256 校验
+  sha256_linux_64: 413014c2c65798a49ba4d2727c981da440fb856a8416ca92cd0a0b96aaa65af2
+  sha256_osx_arm64: 4994f1238622e926bc2434ae4491d5bcadc1153726bc389da638d915de7d6ae4
+  asset_sha256: ${{ sha256_linux_64 if platform == "linux-64" else sha256_osx_arm64 }}
+
+package:
+  name: ${{ name }}
+  version: ${{ version }}
+
+source:
+  url: https://github.com/${{ repo }}/releases/download/v${{ version }}/CLIProxyAPI_${{ version }}_${{ asset }}.tar.gz
+  sha256: ${{ asset_sha256 }}
+  file_name: cli-proxy-api.tar.gz
+
+build:
+  number: 0
+  script: |
+    # 上游只发布预编译的 Go 二进制，原样取出二进制，不重新编译
+    tar xzf cli-proxy-api.tar.gz
+    mkdir -p $PREFIX/bin
+    mv cli-proxy-api $PREFIX/bin/cli-proxy-api
+    chmod 755 $PREFIX/bin/cli-proxy-api
+
+  # Go 二进制自带运行时，不做 rpath 改写与前缀替换
+  prefix_detection:
+    ignore_binary_files: true
+  dynamic_linking:
+    binary_relocation: false
+
+requirements:
+  build:
+    - tar
+
+tests:
+  - script:
+      - |
+        # -h 的版本行直接来自二进制，防止把别的平台产物打进包里
+        cli-proxy-api -h > version.txt
+        grep -q "CLIProxyAPI Version: ${{ version }}" version.txt
+  - package_contents:
+      files:
+        - bin/cli-proxy-api
+
+about:
+  homepage: https://github.com/router-for-me/CLIProxyAPI
+  license: MIT
+  license_file: LICENSE
+  summary: 'Wrap Antigravity, ChatGPT Codex, Claude Code, Grok Build, Muse Code and Devin as OpenAI/Gemini/Claude/Codex compatible API services.'
+  description: |
+    CLIProxyAPI wraps Antigravity, ChatGPT Codex, Claude Code, Grok Build,
+    Muse Code and Devin into OpenAI/Gemini/Claude/Codex compatible API
+    services.
+
+    This package repackages the official prebuilt Go binary from the upstream
+    GitHub release; it does not compile the sources.
+  repository: https://github.com/router-for-me/CLIProxyAPI
+
+extra:
+  recipe-maintainers:
+    - SilenWang
