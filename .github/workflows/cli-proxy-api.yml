@@ -1,0 +1,98 @@
+name: cli-proxy-api
+
+on:
+  # 合并到 main 后立即构建并发布，与 doltlite / randomforestsrc 一致
+  push:
+    branches: [main]
+    paths:
+      - cli-proxy-api/**
+      - .github/workflows/cli-proxy-api.yml
+  schedule:
+    - cron: '0 0 * * *'  # 每24小时检查一次
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - cli-proxy-api/**
+      - .github/workflows/cli-proxy-api.yml
+
+concurrency:
+  group: cli-proxy-api-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-64
+            os: ubuntu-latest
+          - platform: osx-arm64
+            os: macos-latest
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          repository: SilenWang/Recipes
+
+      - name: Setup Pixi
+        uses: prefix-dev/setup-pixi@v0.9.4
+        with:
+          pixi-version: v0.85.0
+          auth-host: prefix.dev
+          auth-token: ${{ secrets.PREFIX_DEV_TOKEN }}
+          working-directory: cli-proxy-api
+
+      - name: Get latest release from origin
+        id: origin_release
+        if: github.event_name != 'pull_request'
+        uses: pozetroninc/github-action-get-latest-release@master
+        with:
+          owner: router-for-me
+          repo: CLIProxyAPI
+          excludes: prerelease, draft
+
+      - name: Check upstream and published versions
+        id: check
+        if: github.event_name != 'pull_request'
+        run: |
+          cd cli-proxy-api
+
+          latest="${{ steps.origin_release.outputs.release }}"
+          pinned=$(sed -n 's/^  version: "\(.*\)"/\1/p' recipe.yaml | head -1)
+          published=$(pixi search -q --no-progress -p ${{ matrix.platform }} -c https://prefix.dev/sylens cli-proxy-api | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
+
+          echo "Origin: $latest, recipe: $pinned, published: $published"
+
+          if [ "$latest" = "v$pinned" ] && [ "$latest" = "v$published" ]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Update recipe to the latest release
+        if: github.event_name != 'pull_request' && steps.check.outputs.build == 'true'
+        run: |
+          cd cli-proxy-api
+          pixi run bump ${{ matrix.platform }}
+
+      - name: Build package
+        if: github.event_name == 'pull_request' || steps.check.outputs.build == 'true'
+        run: |
+          cd cli-proxy-api
+          pixi run build ${{ matrix.platform }}
+
+      - name: Test package
+        if: github.event_name == 'pull_request' || steps.check.outputs.build == 'true'
+        run: |
+          cd cli-proxy-api
+          pixi run test
+
+      - name: Publish to prefix.dev
+        if: github.event_name != 'pull_request' && steps.check.outputs.build == 'true'
+        run: |
+          cd cli-proxy-api
+          pixi upload prefix cli-proxy-api*.conda -c sylens
