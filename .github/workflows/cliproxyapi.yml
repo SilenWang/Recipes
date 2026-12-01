@@ -1,0 +1,93 @@
+name: cliproxyapi
+
+on:
+  # 合并到 main 后立即构建并发布，与 doltlite 一致
+  push:
+    branches: [main]
+    paths:
+      - cliproxyapi/**
+      - .github/workflows/cliproxyapi.yml
+  schedule:
+    - cron: '0 0 * * *'  # 每24小时检查一次
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - cliproxyapi/**
+      - .github/workflows/cliproxyapi.yml
+
+concurrency:
+  group: cliproxyapi-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-64
+            os: ubuntu-latest
+          # recipe 的测试要跑打包进去的二进制，必须用原生 macOS runner
+          - platform: osx-arm64
+            os: macos-latest
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          repository: SilenWang/Recipes
+
+      - name: Setup Pixi
+        uses: prefix-dev/setup-pixi@v0.9.4
+        with:
+          pixi-version: v0.85.0
+          auth-host: prefix.dev
+          auth-token: ${{ secrets.PREFIX_DEV_TOKEN }}
+          working-directory: cliproxyapi
+
+      - name: Check upstream and published versions
+        id: check
+        if: github.event_name != 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd cliproxyapi
+
+          latest=$(pixi run python -c "import json, os, urllib.request; u='https://api.github.com/repos/router-for-me/CLIProxyAPI/releases/latest'; r=urllib.request.Request(u, headers={'Authorization': 'Bearer '+os.environ['GITHUB_TOKEN']}); print(json.load(urllib.request.urlopen(r))['tag_name'].lstrip('v'))")
+          published=$(pixi search -q --no-progress -p ${{ matrix.platform }} -c https://prefix.dev/sylens cliproxyapi | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
+
+          echo "upstream: $latest, published: $published"
+
+          if [ "$latest" = "$published" ]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Update recipe from upstream checksums
+        if: github.event_name != 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd cliproxyapi
+          pixi run update
+
+      - name: Build package
+        if: github.event_name == 'pull_request' || steps.check.outputs.build == 'true'
+        run: |
+          cd cliproxyapi
+          pixi run build ${{ matrix.platform }}
+
+      - name: Test package
+        if: github.event_name == 'pull_request' || steps.check.outputs.build == 'true'
+        run: |
+          cd cliproxyapi
+          pixi run test
+
+      - name: Publish to prefix.dev
+        if: github.event_name != 'pull_request' && steps.check.outputs.build == 'true'
+        run: |
+          cd cliproxyapi
+          pixi upload prefix cliproxyapi*.conda -c sylens
