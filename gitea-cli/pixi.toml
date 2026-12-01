@@ -1,0 +1,33 @@
+[workspace]
+authors = ["Sylens Wong <qiumin14@163.com>"]
+channels = ["conda-forge"]
+name = "gitea-cli-recipe"
+platforms = ["linux-64", "linux-aarch64", "osx-arm64"]
+version = "0.1.0"
+preview = ["pixi-build"]
+
+[dependencies]
+rattler-build = "*"
+python = "3.13.*"
+
+# recipe.yaml 里的 version 与三个平台的 sha256 都从上游 Release 的
+# .xz.sha256 同步，校验不靠人工步骤。
+[tasks.update]
+cmd = "python update-recipe.py"
+
+# 逐个平台下载 .xz，和 Release 的 .xz.sha256、recipe 记录值三方比对
+[tasks.verify]
+cmd = "python update-recipe.py --verify --platform {{ platform }}"
+args = [{ arg = "platform", default = "all" }]
+
+[tasks.build]
+cmd = "TARGET_PLATFORM={{ platform }} pixi build -t {{ platform }}"
+args = ["platform"]
+
+# pixi build 只负责打包，recipe 里的 tests 需要单独运行
+[tasks.test]
+cmd = "bash test.sh"
+
+[package.build.backend]
+name = "pixi-build-rattler-build"
+version = "0.4.*"

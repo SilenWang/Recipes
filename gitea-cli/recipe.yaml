@@ -1,0 +1,67 @@
+context:
+  name: gitea-cli
+  version: 2.1.0
+  repo: gitea.com/gitea/cli
+  # 对应的 Pixi 定义的平台
+  platform: ${{ env.get("TARGET_PLATFORM", default="linux-64") }}
+  # 对应上游 Release 的资产后缀
+  asset: ${{ "linux-amd64" if platform == "linux-64" else ("linux-arm64" if platform == "linux-aarch64" else "darwin-arm64") }}
+  # 上游 Release 为每个 .xz 资产同时发布 .xz.sha256，这三个值由
+  # update-recipe.py 从该文件同步，不要手写。
+  sha256_linux_64: a34d5c8d4a9850d7bd4dd7a2c872ac8c4766029040f92ac187792ca26126319f
+  sha256_linux_aarch64: 31098dc3e57f927dfe1c51e9156950ac18bee5cdb318c6de9baa3ad772c3220f
+  sha256_osx_arm64: 66a50e9071acc55afb70f1c65ba33a45a4e5125bf7126d410634a4576909e117
+  sha256: ${{ sha256_linux_64 if platform == "linux-64" else (sha256_linux_aarch64 if platform == "linux-aarch64" else sha256_osx_arm64) }}
+
+package:
+  name: ${{ name }}
+  version: ${{ version }}
+
+source:
+  url: https://${{ repo }}/releases/download/v${{ version }}/gitea-cli-${{ version }}-${{ asset }}.xz
+  sha256: ${{ sha256 }}
+  file_name: gitea-cli.xz
+
+build:
+  number: 0
+  script: |
+    mkdir -p $PREFIX/bin
+    xz -d gitea-cli.xz
+    mv gitea-cli $PREFIX/bin/gt
+    chmod 755 $PREFIX/bin/gt
+
+  # Go 静态二进制：不要改写 RPATH，也不要探测它的前缀
+  prefix_detection:
+    ignore_binary_files: true
+  dynamic_linking:
+    binary_relocation: false
+
+requirements:
+  build:
+    - xz
+
+tests:
+  - script:
+      - |
+        # 测试环境不联网，也避免版本检查去访问 gitea.com
+        export GITEA_CLI_NO_UPDATE_NOTIFIER=1
+        gt --version
+        gt --version | grep -F "${{ version }}"
+        gt --help > /dev/null
+  - package_contents:
+      files:
+        - bin/gt
+
+about:
+  homepage: https://gitea.com/gitea/cli
+  license: MIT
+  summary: 'Official Gitea CLI.'
+  description: |
+    The official command-line interface for Gitea. `gt` works with
+    repositories, issues, pull requests, releases, Actions and more from the
+    terminal, against any Gitea instance.
+  repository: https://gitea.com/gitea/cli
+
+extra:
+  recipe-maintainers:
+    - SilenWang
