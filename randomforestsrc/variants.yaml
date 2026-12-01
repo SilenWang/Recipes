@@ -1,0 +1,9 @@
+# conda-forge 的 R 包按 r-base 大版本各构建一份，包内的 .so 链接 libR，
+# 所以要跟 host 里的 r-base 对齐。
+#
+# 这里固定 4.5 而不是当前的 4.6：randomForestSRC 的 Imports 里有 data.tree 和
+# DiagrammeR，它们在 conda-forge 上是 noarch 包、每个 r-base 大版本各一份，
+# 但 r-data.tree 目前最新只到 r-base 4.5（1.2.0 r45hd8ed1ab_1），
+# r-base 4.6 的 noarch 重建还没做，解环境会失败。等 r-data.tree 跟上再升。
+r_base:
+  - "4.5"

@@ -1,0 +1,80 @@
+context:
+  name: r-randomforestsrc
+  version: "3.10.0"
+  # 对应的 Pixi 定义的平台
+  platform: ${{ env.get("TARGET_PLATFORM", default="linux-64") }}
+
+package:
+  name: ${{ name }}
+  version: ${{ version }}
+
+source:
+  url: https://cran.r-project.org/src/contrib/randomForestSRC_${{ version }}.tar.gz
+  sha256: 765df52dca6ad5c2197b3492d628e020b119bc367b8b340d3e768b28859e053b
+
+build:
+  number: 0
+  script: |
+    # conda-forge 与 CRAN 的同名包都在跑；不要让它去 autobrew 下载预编译的 libomp
+    export DISABLE_AUTOBREW=1
+
+    # R 的 GPL-3 许可证文本随 r-base 一起发布，打包进本包
+    cp "${PREFIX}/lib/R/share/licenses/GPL-3" LICENSE
+
+    # 所有平台走同一条路径：原生编译 + 安装。
+    # conda-forge 的 build.sh 模板里 osx-arm64 会落进 "把源码 mv 进 library" 的分支，
+    # 那个分支是给交叉编译用的，产出的包没有 .so，library() 会失败。
+    "${PREFIX}/bin/R" CMD INSTALL --build --no-multiarch .
+
+requirements:
+  build:
+    - ${{ compiler("c") }}
+    - ${{ stdlib("c") }}
+    - make
+  host:
+    - r-base ${{ r_base }}.*
+    - r-diagrammer
+    - r-data.tree
+    # randomForestSRC 的 SystemRequirements 是 OpenMP；conda-forge 在 macOS 上
+    # 用 llvm-openmp 提供 libomp，r-base 的 Makeconf 会据此打开 -fopenmp
+    - if: osx
+      then: llvm-openmp
+  run:
+    - r-base ${{ r_base }}.*
+    - r-diagrammer
+    - r-data.tree
+    - if: osx
+      then: llvm-openmp
+
+tests:
+  - script:
+      - |
+        $PREFIX/bin/Rscript -e '
+        suppressPackageStartupMessages(library(randomForestSRC));
+        set.seed(1);
+        m <- rfsrc(Species ~ ., data = iris, ntree = 100);
+        stopifnot(inherits(m, "rfsrc"));
+        cat("randomForestSRC", as.character(packageVersion("randomForestSRC")), "OK\n")
+        '
+  - package_contents:
+      files:
+        - lib/R/library/randomForestSRC/DESCRIPTION
+        # 只有真编译了才会有 .so；换成 conda-forge 旧模板的 osx-arm64 分支就只有源码树
+        - lib/R/library/randomForestSRC/libs/randomForestSRC.so
+
+about:
+  homepage: https://www.randomforestsrc.org/
+  license: GPL-3.0-or-later
+  license_file: LICENSE
+  summary: 'Fast OpenMP parallel computing of Breiman''s random forests for survival, competing risks, regression and classification.'
+  description: |
+    Fast OpenMP parallel computing of Breiman's random forests for survival,
+    competing risks, regression and classification based on Ishwaran and
+    Kogalur's popular random survival forests (RSF) package. Handles missing
+    data and multivariate, unsupervised forests, quantile regression and
+    solutions for class imbalanced data.
+  repository: https://github.com/kogalur/randomForestSRC
+
+extra:
+  recipe-maintainers:
+    - SilenWang
