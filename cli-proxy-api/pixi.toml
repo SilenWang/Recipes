@@ -8,14 +8,12 @@ preview = ["pixi-build"]
 
 [dependencies]
 rattler-build = "*"
+python = "3.13.*"
 
-# 上游 release 资产生成于 GitHub Actions，文件名里带版本号，
-# rattler-build 可以从 GitHub release 自动探测新版本
-[tasks.bump]
-cmd = "TARGET_PLATFORM={{ platform }} rattler-build bump-recipe"
-args = [
-    { arg = "platform", default = "linux-64" },
-]
+# bump-recipe 改不动引号形式的 version 和 Jinja 的 sha256，也做不到两个
+# 平台各自校验和同时正确；改为读上游 checksums.txt 一次性更新三者。
+[tasks.update]
+cmd = "python update-recipe.py"
 
 [tasks.build]
 cmd = "TARGET_PLATFORM={{ platform }} pixi build -t {{ platform }}"
