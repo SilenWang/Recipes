@@ -1,0 +1,105 @@
+context:
+  name: skia-python
+  version: "144.1"
+  whl_linux_64_py312: https://files.pythonhosted.org/packages/a6/43/0a1a964baa6e45d829927c9e1286691c240d4ab2f8ebfb2235455abc7999/skia_python-144.1-cp312-cp312-manylinux_2_28_x86_64.whl
+  sha_linux_64_py312: b8d0b6995f95308edbf0ef57e1f31ee9bb5ac5d428c1e0ab8e5e9deda2783698
+  whl_linux_64_py313: https://files.pythonhosted.org/packages/83/8d/4ceaf1652aaca8c7397e55a7141969e684807a08f1cbb355a4db35cd2a58/skia_python-144.1-cp313-cp313-manylinux_2_28_x86_64.whl
+  sha_linux_64_py313: a008767c16671f3704ea5e1a8cee99854047044632c0d71a37105d6b632b816a
+  whl_linux_64_py314: https://files.pythonhosted.org/packages/3b/fb/c64a6b2f58af265e5cd9cd49c7f496635f5f21e6ed04dadbf7312e6b5281/skia_python-144.1-cp314-cp314-manylinux_2_28_x86_64.whl
+  sha_linux_64_py314: 5f52862413fae3974c1ffefaf22206af4c0de8cb9912ffb662eaac78d794746e
+  whl_osx_arm64_py312: https://files.pythonhosted.org/packages/a9/36/ab40ef2e3fe8d34051593c0be4327949ef0836bcd758cfef6be42612f164/skia_python-144.1-cp312-cp312-macosx_11_0_arm64.whl
+  sha_osx_arm64_py312: 3c39bdd0d17665cbdb1b071779ec8ad9cd1dc61c583772fbfb9e2cf471756231
+  whl_osx_arm64_py313: https://files.pythonhosted.org/packages/1a/d9/e839dab1351afaafc051847ea621dfcb41cd14aaa00200b21d0d7b7808cc/skia_python-144.1-cp313-cp313-macosx_11_0_arm64.whl
+  sha_osx_arm64_py313: 03e37ffd8988eaa5d30bfd210303ab0e717fe94fa19306e45ddd5f29389b7d2f
+  whl_osx_arm64_py314: https://files.pythonhosted.org/packages/b3/9c/2c418c138155581ff7687cafe65aa9084fa15218c3e85b948db606bc1ede/skia_python-144.1-cp314-cp314-macosx_11_0_arm64.whl
+  sha_osx_arm64_py314: 3612eff989517e41131e82e71b8a086ed08f0871eae8e9bdd8bb33f86a982c3a
+
+package:
+  name: ${{ name }}
+  version: ${{ version }}
+
+source:
+  # One wheel per (platform, CPython minor): the extension module's ABI tag.
+  url: ${{ whl_linux_64_py312 if linux and python == "3.12" else whl_linux_64_py313 if linux and python == "3.13" else whl_linux_64_py314 if linux else whl_osx_arm64_py312 if python == "3.12" else whl_osx_arm64_py313 if python == "3.13" else whl_osx_arm64_py314 }}
+  sha256: ${{ sha_linux_64_py312 if linux and python == "3.12" else sha_linux_64_py313 if linux and python == "3.13" else sha_linux_64_py314 if linux else sha_osx_arm64_py312 if python == "3.12" else sha_osx_arm64_py313 if python == "3.13" else sha_osx_arm64_py314 }}
+  file_name: skia_python.whl
+
+build:
+  number: 0
+  script:
+    # A wheel is a zip: unpack straight into site-packages, no pip at build time.
+    - unzip -oq skia_python.whl -d "$SP_DIR"
+    - cp "$SP_DIR/skia_python-${{ version }}.dist-info/licenses/LICENSE" "$SRC_DIR/LICENSE"
+    - rm -rf "$SP_DIR/skia_python-${{ version }}.dist-info"
+  # The wheel ships its own manylinux libs (skia_python.libs/libfontconfig-*,
+  # libfreetype-*, …) loaded through $ORIGIN rpath; rewriting those would break
+  # the auditwheel-hashed soname names.
+  prefix_detection:
+    ignore_binary_files: true
+  dynamic_linking:
+    binary_relocation: false
+
+requirements:
+  build:
+    - unzip
+    - ${{ compiler("c") }}   # ldconfig-style checks in the test, not a real build
+  host:
+    - python
+  run:
+    # Pin to the interpreter the wheel's .so was compiled for.
+    - python ${{ python }}.*
+    # Upstream `Requires-Dist: numpy` — Surface()/Image.fromarray need it.
+    - numpy
+    # Unbundled system libs the manylinux wheel expects.
+    - libegl
+    - libglvnd
+    - libgl
+    - libglx
+    - xorg-libx11
+    - fontconfig
+    - freetype
+    - libpng
+    - zlib
+    - expat
+    - libuuid
+    - bzip2
+
+tests:
+  - python:
+      imports:
+        - skia
+  - script:
+      # A real draw, not just an import: this is what gg4py's `ggsave` needs.
+      - |
+        cat > test_skia.py <<'PY'
+        import skia
+
+        surface = skia.Surface(64, 48)
+        with surface as canvas:
+            canvas.clear(skia.ColorWHITE)
+            paint = skia.Paint(Color=skia.Color(20, 40, 200), AntiAlias=True)
+            canvas.drawCircle(32, 24, 16, paint)
+        image = surface.makeImageSnapshot()
+        png = image.encodeToData()
+        data = bytes(png)
+        assert data[:8] == b"\x89PNG\r\n\x1a\n", data[:8]
+        font = skia.Font(None, 12)
+        assert font.measureText("gg4py") > 0
+        print("skia", skia.__version__, "OK", len(data), "B PNG")
+        PY
+        python test_skia.py
+
+about:
+  homepage: https://github.com/kyamagu/skia-python
+  repository: https://github.com/kyamagu/skia-python
+  license: BSD-3-Clause
+  license_file: LICENSE
+  summary: Python bindings for Skia
+  description: |
+    Python bindings for Skia, repacked from the upstream manylinux / macOS wheel.
+    Skia is a 2D graphics library for drawing text, geometries and images, used by
+    gg4py as its desktop rendering device (PNG / SVG / PDF).
+
+extra:
+  recipe-maintainers:
+    - SilenWang
