@@ -1,5 +1,6 @@
 # The wheel's extension module is CPython-ABI specific, so one package per
-# Python minor version. gg4py requires >=3.12,<3.15.
+# Python minor version. gg4py requires >=3.12,<3.15; 3.14 的 wheel 已在 recipe
+# 里记录，但 pixi.lock 尚未覆盖（加 3.14 需要重新锁，见 pixi.lock 的 python 条目）。
 python:
   - "3.12"
   - "3.13"

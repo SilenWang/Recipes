@@ -27,9 +27,8 @@ jobs:
         include:
           - platform: linux-64
             os: ubuntu-latest
-          # 纯重打包（unzip wheel + 拷贝），不需要 macOS 工具链。
-          - platform: osx-arm64
-            os: ubuntu-latest
+          # 只有 linux-64：gg4py 只声明这个平台；osx-arm64 交叉构建要链接
+          # libpython.dylib 并 codesign，Linux runner 做不了。
 
     runs-on: ${{ matrix.os }}
 

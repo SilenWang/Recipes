@@ -2,7 +2,9 @@
 authors = ["Sylens Wong <qiumin14@163.com>"]
 channels = ["conda-forge"]
 name = "skia-python-recipe"
-platforms = ["linux-64", "osx-arm64"]
+# gg4py 只声明 linux-64；osx-arm64 交叉构建要链接 libpython.dylib 并 codesign，
+# Linux runner 上做不了。真有 macOS 消费者时再加，并改用 macOS runner。
+platforms = ["linux-64"]
 version = "0.1.0"
 preview = ["pixi-build"]
 
