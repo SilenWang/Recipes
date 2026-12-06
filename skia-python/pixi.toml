@@ -1,0 +1,30 @@
+[workspace]
+authors = ["Sylens Wong <qiumin14@163.com>"]
+channels = ["conda-forge"]
+name = "skia-python-recipe"
+platforms = ["linux-64", "osx-arm64"]
+version = "0.1.0"
+preview = ["pixi-build"]
+
+[dependencies]
+rattler-build = "*"
+python = "3.13.*"
+
+# recipe.yaml 记录的 wheel URL / sha256 由脚本从 PyPI JSON 同步，避免手抄。
+[tasks.update]
+cmd = "python update-recipe.py"
+
+[tasks.verify]
+cmd = "python update-recipe.py --check"
+
+[tasks.build]
+cmd = "TARGET_PLATFORM={{ platform }} pixi build -t {{ platform }}"
+args = ["platform"]
+
+# pixi build 只负责打包，recipe 里的 tests 需要单独运行
+[tasks.test]
+cmd = "bash test.sh"
+
+[package.build.backend]
+name = "pixi-build-rattler-build"
+version = "0.4.*"

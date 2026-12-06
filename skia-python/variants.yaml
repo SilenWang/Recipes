@@ -1,0 +1,5 @@
+# The wheel's extension module is CPython-ABI specific, so one package per
+# Python minor version. gg4py requires >=3.12,<3.15.
+python:
+  - "3.12"
+  - "3.13"

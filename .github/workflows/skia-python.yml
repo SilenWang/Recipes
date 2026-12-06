@@ -1,0 +1,94 @@
+name: skia-python
+
+on:
+  # 合并到 main 后立即构建并发布，与 doltlite 一致
+  push:
+    branches: [main]
+    paths:
+      - skia-python/**
+      - .github/workflows/skia-python.yml
+  schedule:
+    - cron: '0 0 * * *'  # 每24小时检查一次
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - skia-python/**
+      - .github/workflows/skia-python.yml
+
+concurrency:
+  group: skia-python-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-64
+            os: ubuntu-latest
+          # 纯重打包（unzip wheel + 拷贝），不需要 macOS 工具链。
+          - platform: osx-arm64
+            os: ubuntu-latest
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          repository: SilenWang/Recipes
+
+      - name: Setup Pixi
+        uses: prefix-dev/setup-pixi@v0.9.4
+        with:
+          pixi-version: v0.85.0
+          auth-host: prefix.dev
+          auth-token: ${{ secrets.PREFIX_DEV_TOKEN }}
+          working-directory: skia-python
+
+      # recipe.yaml 里的 wheel URL / sha256 由 PyPI JSON 同步；漂了就重写并失败，
+      # 让人把重生成后的 diff 一起提交。
+      - name: Sync wheel URLs and digests from PyPI
+        if: github.event_name != 'pull_request'
+        run: |
+          cd skia-python
+          pixi run update
+          git diff --exit-code -- recipe.yaml
+
+      - name: Check published version
+        id: check
+        if: github.event_name != 'pull_request'
+        run: |
+          cd skia-python
+
+          latest=$(sed -n 's/^  version: "\(.*\)"/\1/p' recipe.yaml | head -1)
+          published=$(pixi search -q --no-progress -p ${{ matrix.platform }} -c https://prefix.dev/sylens skia-python \
+            | grep -oE '144\.1[^ ]*' | head -1 || true)
+
+          echo "Recipe: $latest, published: $published"
+          # 同一个上游版本可能要为多个 Python 小版本各发一次，所以按
+          # build string 判重由 rattler-build 自己跳过，这里只看版本号。
+          if [ "$latest" = "$published" ]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build package
+        if: github.event_name == 'pull_request' || steps.check.outputs.build == 'true'
+        run: |
+          cd skia-python
+          pixi run build ${{ matrix.platform }}
+
+      - name: Test package
+        if: github.event_name == 'pull_request' || steps.check.outputs.build == 'true'
+        run: |
+          cd skia-python
+          pixi run test
+
+      - name: Publish to prefix.dev
+        if: github.event_name != 'pull_request' && steps.check.outputs.build == 'true'
+        run: |
+          cd skia-python
+          pixi upload prefix skia-python-*.conda -c sylens
