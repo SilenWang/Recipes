@@ -1,7 +1,7 @@
 [workspace]
 authors = ["Sylens Wong <qiumin14@163.com>"]
 channels = ["conda-forge"]
-name = "dolt-mcp-recipe"
+name = "dolt-mcp-doltlite-recipe"
 platforms = ["linux-64", "osx-arm64"]
 version = "0.1.0"
 preview = ["pixi-build"]
@@ -9,6 +9,8 @@ preview = ["pixi-build"]
 [dependencies]
 rattler-build = "*"
 python = "3.13.*"
+# update-recipe.py 直连 api.github.com / github.com 下载校验，需要根证书
+ca-certificates = "*"
 
 # recipe.yaml 里的 version 与两个平台的 sha256 都从 GitHub Release API 的
 # 资产 digest 同步，不靠人工步骤。

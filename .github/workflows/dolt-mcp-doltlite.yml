@@ -1,22 +1,22 @@
-name: dolt-mcp
+name: dolt-mcp-doltlite
 
 on:
   # 合并到 main 后立即构建并发布，与 gitea-cli / doltlite 一致
   push:
     branches: [main]
     paths:
-      - dolt-mcp/**
-      - .github/workflows/dolt-mcp.yml
+      - dolt-mcp-doltlite/**
+      - .github/workflows/dolt-mcp-doltlite.yml
   schedule:
     - cron: '0 0 * * *'  # 每24小时检查一次
   workflow_dispatch:
   pull_request:
     paths:
-      - dolt-mcp/**
-      - .github/workflows/dolt-mcp.yml
+      - dolt-mcp-doltlite/**
+      - .github/workflows/dolt-mcp-doltlite.yml
 
 concurrency:
-  group: dolt-mcp-${{ github.ref }}
+  group: dolt-mcp-doltlite-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -49,16 +49,16 @@ jobs:
           pixi-version: v0.85.0
           auth-host: prefix.dev
           auth-token: ${{ secrets.PREFIX_DEV_TOKEN }}
-          working-directory: dolt-mcp
+          working-directory: dolt-mcp-doltlite
 
       - name: Check upstream and published versions
         id: check
         if: github.event_name != 'pull_request'
         run: |
-          cd dolt-mcp
+          cd dolt-mcp-doltlite
 
           latest=$(pixi run python update-recipe.py --version)
-          published=$(pixi search -q --no-progress -p ${{ matrix.platform }} -c https://prefix.dev/sylens dolt-mcp | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
+          published=$(pixi search -q --no-progress -p ${{ matrix.platform }} -c https://prefix.dev/sylens dolt-mcp-doltlite | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
 
           echo "Upstream: $latest"
           echo "Published: $published"
@@ -72,19 +72,19 @@ jobs:
       - name: Update recipe from the upstream Release
         if: github.event_name != 'pull_request'
         run: |
-          cd dolt-mcp
+          cd dolt-mcp-doltlite
           pixi run update
 
       - name: Verify upstream checksums
         if: github.event_name == 'pull_request' || steps.check.outputs.build == 'true'
         run: |
-          cd dolt-mcp
+          cd dolt-mcp-doltlite
           pixi run verify ${{ matrix.platform }}
 
       - name: Build package
         if: github.event_name == 'pull_request' || steps.check.outputs.build == 'true'
         run: |
-          cd dolt-mcp
+          cd dolt-mcp-doltlite
           pixi run build ${{ matrix.platform }}
 
       # Linux 无法运行 Mach-O 二进制，pixi run test 在 osx-arm64 上会以 126 退出；
@@ -92,11 +92,11 @@ jobs:
       - name: Test package
         if: (github.event_name == 'pull_request' || steps.check.outputs.build == 'true') && matrix.platform != 'osx-arm64'
         run: |
-          cd dolt-mcp
+          cd dolt-mcp-doltlite
           pixi run test
 
       - name: Publish to prefix.dev
         if: github.event_name != 'pull_request' && steps.check.outputs.build == 'true'
         run: |
-          cd dolt-mcp
-          pixi upload prefix dolt-mcp*.conda -c sylens
+          cd dolt-mcp-doltlite
+          pixi upload prefix dolt-mcp-doltlite*.conda -c sylens

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep dolt-mcp/recipe.yaml in sync with the upstream GitHub Release.
+"""Keep dolt-mcp-doltlite/recipe.yaml in sync with the upstream GitHub Release.
 
 GitHub exposes a sha256 digest for every release asset, and that digest is the
 only source of truth here: this script is what writes the version and the
@@ -30,9 +30,10 @@ API = "https://api.github.com/repos/dolthub/dolt-mcp"
 DOWNLOAD = "https://github.com/dolthub/dolt-mcp/releases/download"
 
 # pixi platform -> (upstream asset suffix, recipe context key for its sha256)
+# doltlite 变体是单独的资产：dolt-mcp-server-doltlite-<os>-<arch>.tar.gz
 PLATFORMS = {
-    "linux-64": ("linux-amd64", "sha256_linux_64"),
-    "osx-arm64": ("darwin-arm64", "sha256_osx_arm64"),
+    "linux-64": ("doltlite-linux-amd64", "sha256_linux_64"),
+    "osx-arm64": ("doltlite-darwin-arm64", "sha256_osx_arm64"),
 }
 
 

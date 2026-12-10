@@ -4,9 +4,9 @@
 set -euo pipefail
 
 shopt -s nullglob
-packages=(dolt-mcp-*.conda)
+packages=(dolt-mcp-doltlite-*.conda)
 if [ ${#packages[@]} -eq 0 ]; then
-    echo "no dolt-mcp-*.conda found; run 'pixi run build <platform>' first" >&2
+    echo "no dolt-mcp-doltlite-*.conda found; run 'pixi run build <platform>' first" >&2
     exit 1
 fi
 

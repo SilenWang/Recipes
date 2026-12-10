@@ -1,0 +1,85 @@
+context:
+  name: dolt-mcp-doltlite
+  version: 0.3.8
+  repo: dolthub/dolt-mcp
+  # 对应的 Pixi 定义的平台
+  platform: ${{ env.get("TARGET_PLATFORM", default="linux-64") }}
+  # 对应上游 Release 的资产后缀
+  asset: ${{ "doltlite-linux-amd64" if platform == "linux-64" else "doltlite-darwin-arm64" }}
+  # 上游 Release 的 API 为每个资产给出 sha256 digest，这两个值由
+  # update-recipe.py 同步，不要手写。
+  sha256_linux_64: 4cb3553dde86664d8da3f0bcf576a294ae7d943fc631a23e1806b4c3905056e8
+  sha256_osx_arm64: d68e6df5c56a49a8a7ba8b75cd689f9a4451c45f754ea8b3abe5f4e0fc009f3e
+  sha256: ${{ sha256_linux_64 if platform == "linux-64" else sha256_osx_arm64 }}
+
+package:
+  name: ${{ name }}
+  version: ${{ version }}
+
+source:
+  url: https://github.com/${{ repo }}/releases/download/v${{ version }}/dolt-mcp-server-${{ asset }}.tar.gz
+  sha256: ${{ sha256 }}
+  file_name: dolt-mcp-server.tar.gz
+
+build:
+  number: 0
+  script: |
+    mkdir -p $PREFIX/bin
+    tar -xzf dolt-mcp-server.tar.gz
+    mv dolt-mcp-server-doltlite $PREFIX/bin/dolt-mcp-server-doltlite
+    chmod 755 $PREFIX/bin/dolt-mcp-server-doltlite
+
+  # cgo 构建的二进制，但只链接 libc/libm（libdoltlite 静态编进去了）：
+  # 不改写 RPATH，也不探测它的前缀
+  prefix_detection:
+    ignore_binary_files: true
+  dynamic_linking:
+    binary_relocation: false
+
+requirements:
+  run:
+    # cgo 构建，最高用到 GLIBC_2.34 符号
+    - if: linux
+      then: __glibc >=2.34
+
+tests:
+  - script:
+      - |
+        # 真正跑一遍 DoltLite：建库文件、写一行、读回来，不需要任何外部服务。
+        # 请求之间要留间隔：server 顺序处理 stdin，一次性灌完会在 initialize 之后直接退出。
+        {
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'
+          sleep 1
+          printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+          sleep 1
+          printf '%s\n' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"exec","arguments":{"working_database":"ci","working_branch":"main","query":"create table t(x); insert into t values (42)"}}}'
+          sleep 2
+          printf '%s\n' '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"query","arguments":{"working_database":"ci","working_branch":"main","query":"select x from t"}}}'
+          sleep 2
+        } | dolt-mcp-server-doltlite --stdio --doltlite --db-file ci.db \
+              --commit-name ci --commit-email ci@example.com > handshake.jsonl
+        test -s ci.db
+        grep -F '"name":"dolt-mcp","version":"${{ version }}"' handshake.jsonl
+        grep -F 'successfully executed write' handshake.jsonl
+        grep -F '42' handshake.jsonl
+  - package_contents:
+      files:
+        - bin/dolt-mcp-server-doltlite
+
+about:
+  homepage: https://github.com/${{ repo }}
+  license: Apache-2.0
+  summary: 'MCP server for Dolt and DoltgreSQL databases, with embedded DoltLite.'
+  description: |
+    A Model Context Protocol server that gives AI assistants direct access to
+    Dolt and DoltgreSQL databases over the MySQL or PostgreSQL wire protocol.
+
+    This is the DoltLite build: `--doltlite` embeds the DoltLite engine, so the
+    server works against a single local database file with no Dolt or
+    DoltgreSQL server running. The MySQL/PostgreSQL wire-protocol modes are
+    available in the same binary.
+  repository: https://github.com/${{ repo }}
+
+extra:
+  recipe-maintainers:
+    - SilenWang
