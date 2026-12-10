@@ -1,0 +1,102 @@
+name: dolt-mcp
+
+on:
+  # 合并到 main 后立即构建并发布，与 gitea-cli / doltlite 一致
+  push:
+    branches: [main]
+    paths:
+      - dolt-mcp/**
+      - .github/workflows/dolt-mcp.yml
+  schedule:
+    - cron: '0 0 * * *'  # 每24小时检查一次
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - dolt-mcp/**
+      - .github/workflows/dolt-mcp.yml
+
+concurrency:
+  group: dolt-mcp-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-64
+            os: ubuntu-latest
+          # osx-arm64 是纯重打包（tar -xzf + mv），不需要 macOS 工具链，
+          # 用 Linux runner 打包即可，避免等 macOS runner 名额。
+          - platform: osx-arm64
+            os: ubuntu-latest
+
+    runs-on: ${{ matrix.os }}
+    env:
+      # 未认证的 api.github.com 限流按 IP 计算，runner 上很容易 403
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          repository: SilenWang/Recipes
+
+      - name: Setup Pixi
+        uses: prefix-dev/setup-pixi@v0.9.4
+        with:
+          pixi-version: v0.85.0
+          auth-host: prefix.dev
+          auth-token: ${{ secrets.PREFIX_DEV_TOKEN }}
+          working-directory: dolt-mcp
+
+      - name: Check upstream and published versions
+        id: check
+        if: github.event_name != 'pull_request'
+        run: |
+          cd dolt-mcp
+
+          latest=$(pixi run python update-recipe.py --version)
+          published=$(pixi search -q --no-progress -p ${{ matrix.platform }} -c https://prefix.dev/sylens dolt-mcp | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
+
+          echo "Upstream: $latest"
+          echo "Published: $published"
+
+          if [ "$latest" = "$published" ]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Update recipe from the upstream Release
+        if: github.event_name != 'pull_request'
+        run: |
+          cd dolt-mcp
+          pixi run update
+
+      - name: Verify upstream checksums
+        if: github.event_name == 'pull_request' || steps.check.outputs.build == 'true'
+        run: |
+          cd dolt-mcp
+          pixi run verify ${{ matrix.platform }}
+
+      - name: Build package
+        if: github.event_name == 'pull_request' || steps.check.outputs.build == 'true'
+        run: |
+          cd dolt-mcp
+          pixi run build ${{ matrix.platform }}
+
+      # Linux 无法运行 Mach-O 二进制，pixi run test 在 osx-arm64 上会以 126 退出；
+      # recipe 的 tests: 与 test.sh 都保留，等有 macOS runner 再恢复。
+      - name: Test package
+        if: (github.event_name == 'pull_request' || steps.check.outputs.build == 'true') && matrix.platform != 'osx-arm64'
+        run: |
+          cd dolt-mcp
+          pixi run test
+
+      - name: Publish to prefix.dev
+        if: github.event_name != 'pull_request' && steps.check.outputs.build == 'true'
+        run: |
+          cd dolt-mcp
+          pixi upload prefix dolt-mcp*.conda -c sylens

@@ -1,0 +1,68 @@
+context:
+  name: dolt-mcp
+  version: 0.3.8
+  repo: dolthub/dolt-mcp
+  # 对应的 Pixi 定义的平台
+  platform: ${{ env.get("TARGET_PLATFORM", default="linux-64") }}
+  # 对应上游 Release 的资产后缀
+  asset: ${{ "linux-amd64" if platform == "linux-64" else "darwin-arm64" }}
+  # 上游 Release 的 API 为每个资产给出 sha256 digest，这两个值由
+  # update-recipe.py 同步，不要手写。
+  sha256_linux_64: e748367a37f9a726099b3c420182fba2ecc7ea1a976d2d702e5b26d094060498
+  sha256_osx_arm64: 7e2987e747420d15a71cf44a33c78353437d75f2df876b4b2ba24a5353eb497c
+  sha256: ${{ sha256_linux_64 if platform == "linux-64" else sha256_osx_arm64 }}
+
+package:
+  name: ${{ name }}
+  version: ${{ version }}
+
+source:
+  url: https://github.com/${{ repo }}/releases/download/v${{ version }}/dolt-mcp-server-${{ asset }}.tar.gz
+  sha256: ${{ sha256 }}
+  file_name: dolt-mcp-server.tar.gz
+
+build:
+  number: 0
+  script: |
+    mkdir -p $PREFIX/bin
+    tar -xzf dolt-mcp-server.tar.gz
+    mv dolt-mcp-server $PREFIX/bin/dolt-mcp-server
+    chmod 755 $PREFIX/bin/dolt-mcp-server
+
+  # Go 静态二进制（CGO_ENABLED=0）：不改写 RPATH，也不探测它的前缀
+  prefix_detection:
+    ignore_binary_files: true
+  dynamic_linking:
+    binary_relocation: false
+
+tests:
+  - script:
+      - |
+        # 不依赖任何 Dolt 服务：tools/list 只读本地注册表，握手即可验证二进制可用
+        printf '%s\n' \
+          '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"probe","version":"1"}}}' \
+          '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+          '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
+          | dolt-mcp-server --stdio --dolt --host 127.0.0.1 --user root --database testdb > handshake.jsonl
+        grep -F '"name":"dolt-mcp","version":"${{ version }}"' handshake.jsonl
+        grep -F 'query' handshake.jsonl > /dev/null
+  - package_contents:
+      files:
+        - bin/dolt-mcp-server
+
+about:
+  homepage: https://github.com/${{ repo }}
+  license: Apache-2.0
+  summary: 'MCP server for Dolt and DoltgreSQL databases.'
+  description: |
+    A Model Context Protocol server that gives AI assistants direct access to
+    Dolt and DoltgreSQL databases over the MySQL or PostgreSQL wire protocol.
+
+    This is the pure-Go static build from upstream; the DoltLite variant (which
+    needs cgo and libdoltlite) is a separate upstream binary and is not packaged
+    here.
+  repository: https://github.com/${{ repo }}
+
+extra:
+  recipe-maintainers:
+    - SilenWang
