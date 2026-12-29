@@ -63,7 +63,7 @@ jobs:
 
           latest=$(sed -n 's/^  version: "\(.*\)"/\1/p' recipe.yaml | head -1)
           published=$(pixi search -q --no-progress -p ${{ matrix.platform }} -c https://prefix.dev/sylens skia-python \
-            | grep -oE '144\.1[^ ]*' | head -1 || true)
+            | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1 || true)
 
           echo "Recipe: $latest, published: $published"
           # 同一个上游版本可能要为多个 Python 小版本各发一次，所以按
