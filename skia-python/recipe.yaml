@@ -28,6 +28,8 @@ build:
   number: 0
   script:
     # A wheel is a zip: unpack straight into site-packages, no pip at build time.
+    # No host python means site-packages does not exist yet; $SP_DIR still follows PY_VER.
+    - mkdir -p "$SP_DIR"
     - unzip -oq skia_python.whl -d "$SP_DIR"
     - cp "$SP_DIR/skia_python-${{ version }}.dist-info/licenses/LICENSE" "$SRC_DIR/LICENSE"
     - rm -rf "$SP_DIR/skia_python-${{ version }}.dist-info"
@@ -40,29 +42,34 @@ build:
     binary_relocation: false
 
 requirements:
+  # Pure repack: no compiler (it would pull in clang_osx-arm64's sdkroot activation,
+  # which fails when cross-building osx-arm64 from a Linux runner with "Need to set
+  # SDKROOT when cross-compiling") and no host python (linking an osx-arm64
+  # libpython.dylib on a Linux runner invokes /usr/bin/codesign and fails).
+  # $SP_DIR still resolves from PY_VER, and the python variant still expands.
   build:
     - unzip
-    - ${{ compiler("c") }}   # ldconfig-style checks in the test, not a real build
-  host:
-    - python
   run:
     # Pin to the interpreter the wheel's .so was compiled for.
     - python ${{ python }}.*
     # Upstream `Requires-Dist: numpy` — Surface()/Image.fromarray need it.
     - numpy
-    # Unbundled system libs the manylinux wheel expects.
-    - libegl
-    - libglvnd
-    - libgl
-    - libglx
-    - xorg-libx11
-    - fontconfig
-    - freetype
-    - libpng
-    - zlib
-    - expat
-    - libuuid
-    - bzip2
+    # Unbundled system libs the manylinux wheel expects. The macOS wheel only links
+    # system frameworks and bundles no dylibs, so it needs none of these.
+    - if: linux
+      then:
+        - libegl
+        - libglvnd
+        - libgl
+        - libglx
+        - xorg-libx11
+        - fontconfig
+        - freetype
+        - libpng
+        - zlib
+        - expat
+        - libuuid
+        - bzip2
 
 tests:
   - python:

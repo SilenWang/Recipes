@@ -27,8 +27,9 @@ jobs:
         include:
           - platform: linux-64
             os: ubuntu-latest
-          # 只有 linux-64：gg4py 只声明这个平台；osx-arm64 交叉构建要链接
-          # libpython.dylib 并 codesign，Linux runner 做不了。
+          # 纯重打包（unzip wheel），不编译也不装 host python，Linux runner 直接打包发布。
+          - platform: osx-arm64
+            os: ubuntu-latest
 
     runs-on: ${{ matrix.os }}
 
@@ -80,8 +81,10 @@ jobs:
           cd skia-python
           pixi run build ${{ matrix.platform }}
 
+      # osx-arm64 在 Linux 上打包后直接发布，不执行 recipe tests（Linux 跑不了
+      # darwin .so）；recipe 的 tests: 与 test.sh 保留，将来有 macOS 设备后去掉条件即可。
       - name: Test package
-        if: github.event_name == 'pull_request' || steps.check.outputs.build == 'true'
+        if: (github.event_name == 'pull_request' || steps.check.outputs.build == 'true') && matrix.platform != 'osx-arm64'
         run: |
           cd skia-python
           pixi run test
